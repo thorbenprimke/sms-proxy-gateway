@@ -50,15 +50,23 @@ NUMBERS_JSON=$(curl -s -H "Authorization: Bearer $TELNYX_API_KEY" \
   "https://api.telnyx.com/v2/phone_numbers?page[size]=100")
 
 # Check for API error
-if echo "$NUMBERS_JSON" | node -e "
+if [[ -z "$NUMBERS_JSON" ]]; then
+  echo "  No response from Telnyx API. Check your network connection."
+  exit 1
+fi
+
+API_ERROR=$(echo "$NUMBERS_JSON" | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
-    const r=JSON.parse(d);
-    if(r.errors){console.error(r.errors[0].detail||'API error');process.exit(1)}
-  })" 2>/dev/null; then
-  : # OK
-else
-  echo "  Failed to fetch phone numbers from Telnyx. Check your API key."
+    try {
+      const r=JSON.parse(d);
+      if(r.errors) console.log(r.errors[0].detail||r.errors[0].title||JSON.stringify(r.errors));
+      else if(!r.data) console.log('Unexpected response: '+d.substring(0,200));
+    } catch(e) { console.log('Invalid JSON: '+d.substring(0,200)); }
+  });" 2>/dev/null || echo "Failed to parse response")
+
+if [[ -n "$API_ERROR" ]]; then
+  echo "  Telnyx API error: $API_ERROR"
   exit 1
 fi
 
