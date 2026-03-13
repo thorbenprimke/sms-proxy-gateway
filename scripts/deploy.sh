@@ -23,7 +23,7 @@ setup_resources() {
   if [[ -z "${CF_D1_ID:-}" ]]; then
     echo "→ Creating D1 database..."
     local d1_output
-    d1_output=$(wrangler d1 create sms-mcp-gateway-db 2>&1) || {
+    d1_output=$(wrangler d1 create sms-proxy-gateway-db 2>&1) || {
       # Database may already exist — try to list it
       echo "  Database may already exist, looking it up..."
       d1_output=$(wrangler d1 list --json 2>&1)
@@ -31,7 +31,7 @@ setup_resources() {
         let d=''; process.stdin.on('data',c=>d+=c);
         process.stdin.on('end',()=>{
           const dbs=JSON.parse(d);
-          const db=dbs.find(x=>x.name==='sms-mcp-gateway-db');
+          const db=dbs.find(x=>x.name==='sms-proxy-gateway-db');
           console.log(db?db.uuid:'');
         });" 2>/dev/null)
     }
@@ -43,7 +43,7 @@ setup_resources() {
     fi
     if [[ -z "$CF_D1_ID" ]]; then
       echo "  ✘ Failed to create or find D1 database. Create it manually:"
-      echo "    wrangler d1 create sms-mcp-gateway-db"
+      echo "    wrangler d1 create sms-proxy-gateway-db"
       echo "    Then add CF_D1_ID=<uuid> to .env"
       exit 1
     fi
@@ -165,7 +165,7 @@ setup_secret TELNYX_PUBLIC_KEY
 # ── Step 4: Apply D1 migrations ──
 echo ""
 echo "→ Applying D1 migrations..."
-wrangler d1 migrations apply sms-mcp-gateway-db --remote
+wrangler d1 migrations apply sms-proxy-gateway-db --remote
 echo "  ✓ Migrations applied"
 
 # ── Step 5: Deploy worker ──
@@ -178,7 +178,7 @@ echo "  ✓ Deployed"
 # Extract worker URL from deploy output
 WORKER_URL=$(echo "$DEPLOY_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -1)
 if [[ -z "$WORKER_URL" ]]; then
-  WORKER_URL="https://sms-mcp-gateway.<account>.workers.dev"
+  WORKER_URL="https://sms-proxy-gateway.<account>.workers.dev"
 fi
 
 # Save worker URL to .env for other scripts (seed-kv.sh)

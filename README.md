@@ -119,7 +119,7 @@ Add to your `claude_desktop_config.json`:
 {
   "mcpServers": {
     "sms": {
-      "url": "https://sms-mcp-gateway.<subdomain>.workers.dev/mcp?secret=<your-secret>"
+      "url": "https://sms-proxy-gateway.<subdomain>.workers.dev/mcp?secret=<your-secret>"
     }
   }
 }
@@ -140,7 +140,7 @@ All endpoints require `Authorization: Bearer <secret>`.
 **Send a message:**
 
 ```bash
-curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
+curl -X POST https://sms-proxy-gateway.<subdomain>.workers.dev/api/send \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <secret>' \
   -d '{"to": "+15551234567", "body": "Hello!"}'
@@ -149,7 +149,7 @@ curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
 **Send MMS with media:**
 
 ```bash
-curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
+curl -X POST https://sms-proxy-gateway.<subdomain>.workers.dev/api/send \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <secret>' \
   -d '{"to": "+15551234567", "body": "Check this out", "media_urls": ["https://example.com/image.jpg"]}'
@@ -158,7 +158,7 @@ curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
 **Send group MMS:**
 
 ```bash
-curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
+curl -X POST https://sms-proxy-gateway.<subdomain>.workers.dev/api/send \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <secret>' \
   -d '{"to": ["+15551234567", "+15559876543"], "body": "Group message"}'
@@ -167,14 +167,14 @@ curl -X POST https://sms-mcp-gateway.<subdomain>.workers.dev/api/send \
 **Check delivery status:**
 
 ```bash
-curl https://sms-mcp-gateway.<subdomain>.workers.dev/api/status/<message-id> \
+curl https://sms-proxy-gateway.<subdomain>.workers.dev/api/status/<message-id> \
   -H 'Authorization: Bearer <secret>'
 ```
 
 **List recent messages:**
 
 ```bash
-curl 'https://sms-mcp-gateway.<subdomain>.workers.dev/api/messages?limit=20&direction=inbound' \
+curl 'https://sms-proxy-gateway.<subdomain>.workers.dev/api/messages?limit=20&direction=inbound' \
   -H 'Authorization: Bearer <secret>'
 ```
 
@@ -197,7 +197,7 @@ When someone texts your Telnyx number, the gateway verifies the webhook signatur
 Set the webhook URL in Telnyx Portal under Messaging > Profile > Webhook URL:
 
 ```
-https://sms-mcp-gateway.<subdomain>.workers.dev/webhook/telnyx
+https://sms-proxy-gateway.<subdomain>.workers.dev/webhook/telnyx
 ```
 
 ## Local Development

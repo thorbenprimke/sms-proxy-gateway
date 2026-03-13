@@ -22,7 +22,7 @@ const E164_REGEX = /^\+[1-9]\d{1,14}$/;
  */
 export function createMcpServer(env: Env, client: ClientConfig): McpServer {
   const server = new McpServer({
-    name: "sms-mcp-gateway",
+    name: "sms-proxy-gateway",
     version: "0.1.0",
   });
 

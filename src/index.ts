@@ -16,7 +16,7 @@ app.use("*", logger());
 // Health check
 app.get("/", (c) =>
   c.json({
-    service: "sms-mcp-gateway",
+    service: "sms-proxy-gateway",
     status: "ok",
     version: "0.1.0",
   })

@@ -277,7 +277,7 @@ echo "  ✓ secret:$SECRET_HASH"
 # ── Get worker URL from .env (saved by deploy.sh) ──
 WORKER_URL="${CF_WORKER_URL:-}"
 if [[ -z "$WORKER_URL" ]]; then
-  WORKER_URL="https://sms-mcp-gateway.<your-subdomain>.workers.dev"
+  WORKER_URL="https://sms-proxy-gateway.<your-subdomain>.workers.dev"
   echo "  ⚠ Worker URL not found in .env. Run ./scripts/deploy.sh first to capture it."
   echo "  Using placeholder: $WORKER_URL"
 fi

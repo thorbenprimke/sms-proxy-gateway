@@ -10,8 +10,8 @@
     "type-check": "npm run generate-types && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:migrate:local": "wrangler d1 migrations apply sms-mcp-gateway-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply sms-mcp-gateway-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply sms-proxy-gateway-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply sms-proxy-gateway-db --remote",
     "tail": "wrangler tail"
   },
   "keywords": [],
