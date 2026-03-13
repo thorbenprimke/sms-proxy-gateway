@@ -1,7 +1,7 @@
 ---
 title: "Core Gateway Logic"
 type: feat
-status: active
+status: completed
 date: 2026-03-13
 origin: docs/pre-plans/sms-proxy-gateway-pre-plan.md
 ---
@@ -391,41 +391,41 @@ Unified endpoint means Phase 3 needs only one `send_message` MCP tool instead of
 
 ### Functional Requirements
 
-- [ ] POST /api/send without auth returns 401 with `ErrorResponse` shape
-- [ ] POST /api/send with single `to` string sends SMS via Telnyx, returns `MessageResponse`, creates D1 row
-- [ ] POST /api/send with single `to` + `media_urls` sends MMS
-- [ ] POST /api/send with `to` array of 2-8 numbers sends group MMS
-- [ ] POST /api/send with `to` array of >8 numbers returns 400
-- [ ] POST /api/send with invalid E.164 `to` returns 400
-- [ ] POST /api/send with empty body and no media_urls returns 400
-- [ ] GET /api/status/:messageId returns status scoped to authenticated client
-- [ ] GET /api/status/:messageId for another client's message returns 404
-- [ ] GET /api/messages returns paginated results scoped to authenticated client
-- [ ] GET /api/messages?direction=inbound returns inbound messages
-- [ ] POST /webhook/telnyx with valid Ed25519 signature processes event
-- [ ] POST /webhook/telnyx with invalid signature returns 200 but skips processing
-- [ ] Inbound `message.received` forwards to client callback URL
-- [ ] Inbound `message.received` logs to both webhook_events and messages tables
-- [ ] Inbound webhook for unknown phone number logs with client_id null
-- [ ] `message.finalized` updates message status in D1
-- [ ] All webhook events are logged to webhook_events regardless of type
-- [ ] Health check at `/` still returns `{ service: "sms-mcp-gateway", status: "ok" }`
+- [x] POST /api/send without auth returns 401 with `ErrorResponse` shape
+- [x] POST /api/send with single `to` string sends SMS via Telnyx, returns `MessageResponse`, creates D1 row
+- [x] POST /api/send with single `to` + `media_urls` sends MMS
+- [x] POST /api/send with `to` array of 2-8 numbers sends group MMS
+- [x] POST /api/send with `to` array of >8 numbers returns 400
+- [x] POST /api/send with invalid E.164 `to` returns 400
+- [x] POST /api/send with empty body and no media_urls returns 400
+- [x] GET /api/status/:messageId returns status scoped to authenticated client
+- [x] GET /api/status/:messageId for another client's message returns 404
+- [x] GET /api/messages returns paginated results scoped to authenticated client
+- [x] GET /api/messages?direction=inbound returns inbound messages
+- [x] POST /webhook/telnyx with valid Ed25519 signature processes event
+- [x] POST /webhook/telnyx with invalid signature returns 200 but skips processing
+- [x] Inbound `message.received` forwards to client callback URL
+- [x] Inbound `message.received` logs to both webhook_events and messages tables
+- [x] Inbound webhook for unknown phone number logs with client_id null
+- [x] `message.finalized` updates message status in D1
+- [x] All webhook events are logged to webhook_events regardless of type
+- [x] Health check at `/` still returns `{ service: "sms-mcp-gateway", status: "ok" }`
 
 ### Non-Functional Requirements
 
-- [ ] All D1 queries use prepared statements (no string interpolation)
-- [ ] Ed25519 verification uses native Web Crypto API (no tweetnacl)
-- [ ] Webhook handler returns 200 within <50ms (processing via waitUntil)
-- [ ] Webhook forwarder times out at 10 seconds
-- [ ] Error responses follow consistent `ErrorResponse` shape
-- [ ] TypeScript compiles with zero errors (`npm run type-check`)
+- [x] All D1 queries use prepared statements (no string interpolation)
+- [x] Ed25519 verification uses native Web Crypto API (no tweetnacl)
+- [x] Webhook handler returns 200 within <50ms (processing via waitUntil)
+- [x] Webhook forwarder times out at 10 seconds
+- [x] Error responses follow consistent `ErrorResponse` shape
+- [x] TypeScript compiles with zero errors (`npm run type-check`)
 
 ### Quality Gates
 
-- [ ] All existing tests continue to pass
-- [ ] New unit tests for each service module
-- [ ] Integration tests for key API flows (auth, send, webhook)
-- [ ] `npm run test` passes
+- [x] All existing tests continue to pass
+- [x] New unit tests for each service module
+- [x] Integration tests for key API flows (auth, send, webhook)
+- [x] `npm run test` passes
 
 ## Dependencies & Risks
 

@@ -18,7 +18,10 @@
   "author": "Thorben Primke",
   "license": "ISC",
   "dependencies": {
-    "hono": "^4.12.7"
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "agents": "^0.7.6",
+    "hono": "^4.12.7",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.13.0",

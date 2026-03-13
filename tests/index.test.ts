@@ -259,3 +259,114 @@ describe("Messages listing", () => {
     expect(body.messages).toEqual([]);
   });
 });
+
+describe("MCP endpoint", () => {
+  async function seedTestClient() {
+    const secret = "test-gateway-secret";
+    const encoder = new TextEncoder();
+    const hashBuffer = await crypto.subtle.digest(
+      "SHA-256",
+      encoder.encode(secret)
+    );
+    const hash = Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    const config = {
+      client_id: "test-client",
+      name: "Test Client",
+      secret,
+      phone_number: "+15551234567",
+      telnyx_messaging_profile_id: "mp_test",
+      webhook_callback_url: "https://example.com/webhook",
+      active: true,
+      created_at: new Date().toISOString(),
+    };
+
+    await env.CONFIG.put("client:test-client", JSON.stringify(config));
+    await env.CONFIG.put(`secret:${hash}`, JSON.stringify("test-client"));
+    return secret;
+  }
+
+  it("returns 401 without auth", async () => {
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      new Request("http://localhost/mcp", { method: "POST" }),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(401);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("returns 401 with invalid secret query param", async () => {
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      new Request("http://localhost/mcp?secret=bad-secret", { method: "POST" }),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(401);
+  });
+
+  it("authenticates with valid Bearer header", async () => {
+    const secret = await seedTestClient();
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "initialize",
+          id: 1,
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "test", version: "1.0" },
+          },
+        }),
+      }),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    // Should not be 401 — MCP handler processes the request
+    expect(res.status).not.toBe(401);
+  });
+
+  it("authenticates with valid secret query param", async () => {
+    const secret = await seedTestClient();
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      new Request(`http://localhost/mcp?secret=${secret}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "initialize",
+          id: 1,
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "test", version: "1.0" },
+          },
+        }),
+      }),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).not.toBe(401);
+  });
+});
