@@ -45,9 +45,9 @@ fi
 # ── Fetch phone numbers from Telnyx ──
 echo "→ Fetching phone numbers from Telnyx..."
 
-NUMBERS_JSON=$(curl -s -H "Authorization: Bearer $TELNYX_API_KEY" \
+NUMBERS_JSON=$(curl -s --max-time 15 -H "Authorization: Bearer $TELNYX_API_KEY" \
   -H "Accept: application/json" \
-  "https://api.telnyx.com/v2/phone_numbers?page[size]=100")
+  "https://api.telnyx.com/v2/phone_numbers?page%5Bsize%5D=100")
 
 # Check for API error
 if [[ -z "$NUMBERS_JSON" ]]; then
