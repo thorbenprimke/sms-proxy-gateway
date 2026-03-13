@@ -61,16 +61,25 @@ webhook.post("/telnyx", async (c) => {
         let forwardStatus: number | undefined;
 
         if (client) {
+          const payload = event.data.payload;
+          const mediaUrls = payload.media?.map((m) => m.url);
+          const cleanPayload = {
+            message_id: payload.id,
+            from: payload.from.phone_number,
+            to: payload.to[0]?.phone_number ?? "",
+            text: payload.text || "",
+            media: mediaUrls?.length ? mediaUrls : [],
+            type: payload.type?.toLowerCase() || "sms",
+            received_at: payload.received_at,
+          };
           const result = await forwardToClient(
             client.webhook_callback_url,
-            event.data
+            cleanPayload
           );
           forwarded = result.success;
           forwardStatus = result.status;
 
           // Log inbound message to messages table
-          const payload = event.data.payload;
-          const mediaUrls = payload.media?.map((m) => m.url);
           await logInboundMessage(c.env.DB, {
             id: crypto.randomUUID(),
             telnyxMessageId: payload.id,

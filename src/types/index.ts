@@ -36,6 +36,7 @@ export interface TelnyxMessagePayload {
   cc?: string[];
   type: "SMS" | "MMS";
   group_message_id?: string;
+  received_at: string;
 }
 
 export interface TelnyxMedia {
