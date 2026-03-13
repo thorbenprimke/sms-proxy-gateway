@@ -141,15 +141,26 @@ echo "  ✓ Tests OK"
 
 # ── Step 3: Set secrets ──
 echo ""
-if [[ "${1:-}" != "--skip-secrets" ]]; then
-  echo "→ Setting secrets (you'll be prompted for values)..."
-  echo "  Setting TELNYX_API_KEY..."
-  wrangler secret put TELNYX_API_KEY
-  echo "  Setting TELNYX_PUBLIC_KEY..."
-  wrangler secret put TELNYX_PUBLIC_KEY
-else
-  echo "→ Skipping secrets (--skip-secrets flag)"
-fi
+setup_secret() {
+  local name="$1"
+  # Check if secret already exists
+  if wrangler secret list 2>/dev/null | grep -q "$name"; then
+    echo "  $name is already set."
+    read -r -p "  Update it? [y/N] " answer
+    if [[ "${answer,,}" == "y" ]]; then
+      wrangler secret put "$name"
+    else
+      echo "  Skipped."
+    fi
+  else
+    echo "  $name is not set — adding it now..."
+    wrangler secret put "$name"
+  fi
+}
+
+echo "→ Checking secrets..."
+setup_secret TELNYX_API_KEY
+setup_secret TELNYX_PUBLIC_KEY
 
 # ── Step 4: Apply D1 migrations ──
 echo ""
