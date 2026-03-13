@@ -73,7 +73,7 @@ fi
 # ── Get already-used phone numbers from KV ──
 echo "→ Checking existing clients in KV..."
 
-EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --json 2>/dev/null | node -e "
+EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --remote --json 2>/dev/null | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
     const keys=JSON.parse(d);
@@ -81,7 +81,7 @@ EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --json 2>/dev/
     console.log(JSON.stringify(phones));
   });" 2>/dev/null || echo "[]")
 
-# ── Build numbered list of available phone numbers ──
+# ── Build numbered list of phone numbers ──
 PHONE_LIST=$(echo "$NUMBERS_JSON" | node -e "
   const existing = $EXISTING_PHONES;
   let d='';process.stdin.on('data',c=>d+=c);
@@ -107,66 +107,50 @@ if [[ "$PHONE_LIST" == "NONE" ]]; then
   exit 1
 fi
 
-# ── Display available numbers ──
-AVAILABLE_COUNT=$(echo "$PHONE_LIST" | node -e "
+# ── Display phone numbers ──
+TOTAL_COUNT=$(echo "$PHONE_LIST" | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
     const nums=JSON.parse(d);
-    const avail=nums.filter(n=>!n.in_use);
-    if(avail.length===0){
-      console.log('0');
-      return;
-    }
     let i=1;
     for(const n of nums){
-      if(n.in_use){
-        console.error('  ✗ '+n.phone+(n.profile_name?' ('+n.profile_name+')':'')+' — already in use');
-      } else {
-        console.error('  '+i+') '+n.phone+(n.profile_name?' ('+n.profile_name+')':''));
-        i++;
-      }
+      const label = n.profile_name ? ' ('+n.profile_name+')' : '';
+      const suffix = n.in_use ? ' ← currently configured' : '';
+      console.error('  '+i+') '+n.phone+label+suffix);
+      i++;
     }
-    console.log(String(avail.length));
+    console.log(String(nums.length));
   });" 2>/dev/null)
 
 echo ""
-echo "Available phone numbers:"
-# Re-run to print to stdout this time
+echo "Phone numbers:"
 echo "$PHONE_LIST" | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
     const nums=JSON.parse(d);
     let i=1;
     for(const n of nums){
-      if(n.in_use){
-        console.log('  ✗  '+n.phone+(n.profile_name?' ('+n.profile_name+')':'')+' — already in use');
-      } else {
-        console.log('  '+i+') '+n.phone+(n.profile_name?' ('+n.profile_name+')':''));
-        i++;
-      }
+      const label = n.profile_name ? ' ('+n.profile_name+')' : '';
+      const suffix = n.in_use ? ' ← currently configured' : '';
+      console.log('  '+i+') '+n.phone+label+suffix);
+      i++;
     }
   });" 2>/dev/null
 
-if [[ "$AVAILABLE_COUNT" == "0" ]]; then
-  echo ""
-  echo "All phone numbers are already assigned to clients."
-  exit 1
-fi
-
 echo ""
-read -r -p "Select a number (1-$AVAILABLE_COUNT): " PHONE_CHOICE
+read -r -p "Select a number (1-$TOTAL_COUNT) [1]: " PHONE_CHOICE
+PHONE_CHOICE="${PHONE_CHOICE:-1}"
 
 # ── Extract selected number details ──
 SELECTED=$(echo "$PHONE_LIST" | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
     const nums=JSON.parse(d);
-    const avail=nums.filter(n=>!n.in_use);
     const idx=parseInt('$PHONE_CHOICE',10)-1;
-    if(idx<0||idx>=avail.length){
+    if(idx<0||idx>=nums.length){
       console.log('INVALID');
     } else {
-      console.log(JSON.stringify(avail[idx]));
+      console.log(JSON.stringify(nums[idx]));
     }
   });" 2>/dev/null)
 
@@ -178,6 +162,7 @@ fi
 PHONE_NUMBER=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).phone))")
 MESSAGING_PROFILE_ID=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).profile_id))")
 PROFILE_NAME=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).profile_name))")
+IS_IN_USE=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).in_use))")
 
 echo ""
 echo "  Selected: $PHONE_NUMBER"
@@ -185,6 +170,35 @@ if [[ -n "$PROFILE_NAME" ]]; then
   echo "  Messaging profile: $PROFILE_NAME ($MESSAGING_PROFILE_ID)"
 else
   echo "  Messaging profile: $MESSAGING_PROFILE_ID"
+fi
+
+# ── Check if this number is already configured ──
+OLD_CLIENT_ID=""
+OLD_SECRET_HASH=""
+if [[ "$IS_IN_USE" == "true" ]]; then
+  OLD_CLIENT_ID=$(wrangler kv key get --namespace-id="$CF_KV_ID" --remote "phone:$PHONE_NUMBER" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{console.log(JSON.parse(d))}catch(e){console.log(d.trim())}})" 2>/dev/null || echo "")
+  OLD_CLIENT_JSON=""
+  if [[ -n "$OLD_CLIENT_ID" ]]; then
+    OLD_CLIENT_JSON=$(wrangler kv key get --namespace-id="$CF_KV_ID" --remote "client:$OLD_CLIENT_ID" 2>/dev/null || echo "")
+  fi
+  OLD_CLIENT_NAME=""
+  OLD_WEBHOOK=""
+  if [[ -n "$OLD_CLIENT_JSON" ]]; then
+    OLD_CLIENT_NAME=$(echo "$OLD_CLIENT_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const c=JSON.parse(d);console.log(c.name)}catch(e){console.log('')}})" 2>/dev/null || echo "")
+    OLD_WEBHOOK=$(echo "$OLD_CLIENT_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const c=JSON.parse(d);console.log(c.webhook_callback_url||'(none)')}catch(e){console.log('')}})" 2>/dev/null || echo "")
+    OLD_SECRET_HASH=$(echo "$OLD_CLIENT_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const c=JSON.parse(d);const s=c.secret;const crypto=require('crypto');console.log(crypto.createHash('sha256').update(s).digest('hex'))}catch(e){console.log('')}})" 2>/dev/null || echo "")
+  fi
+  echo ""
+  echo "  ⚠ This number is already configured:"
+  echo "    Client:  ${OLD_CLIENT_NAME:-$OLD_CLIENT_ID}"
+  echo "    Webhook: ${OLD_WEBHOOK:-(none)}"
+  echo ""
+  echo "  Continuing will overwrite this config with a new secret."
+  read -r -p "  Overwrite? [y/N] " OVERWRITE
+  if [[ "${OVERWRITE,,}" != "y" ]]; then
+    echo "  Aborted."
+    exit 0
+  fi
 fi
 
 if [[ -z "$MESSAGING_PROFILE_ID" ]]; then
@@ -200,16 +214,15 @@ fi
 
 # ── Prompt for client details ──
 echo ""
-read -r -p "Client name (e.g. Roux / OpenClaw): " CLIENT_NAME
+read -r -p "Client name (e.g. OpenClaw / Dreamer): " CLIENT_NAME
 if [[ -z "$CLIENT_NAME" ]]; then
   echo "Client name is required."
   exit 1
 fi
 
 # Auto-derive client ID from name
-DEFAULT_ID=$(echo "$CLIENT_NAME" | tr '[:upper:]' '[:lower:]' | tr ' /' '-' | sed 's/[^a-z0-9-]//g')
-read -r -p "Client ID [$DEFAULT_ID]: " CLIENT_ID
-CLIENT_ID="${CLIENT_ID:-$DEFAULT_ID}"
+CLIENT_ID=$(echo "$CLIENT_NAME" | tr '[:upper:]' '[:lower:]' | tr ' /' '-' | sed 's/[^a-z0-9-]//g')
+echo "  Client ID: $CLIENT_ID"
 
 read -r -p "Webhook callback URL (where inbound messages are forwarded, or leave empty): " WEBHOOK_URL
 
@@ -235,24 +248,32 @@ CLIENT_JSON=$(node -e "
   }));
 " "$CLIENT_ID" "$CLIENT_NAME" "$SECRET" "$PHONE_NUMBER" "$MESSAGING_PROFILE_ID" "$WEBHOOK_URL" "$CREATED_AT")
 
+# ── Clean up old secret key if overwriting ──
+if [[ -n "$OLD_SECRET_HASH" ]]; then
+  echo ""
+  echo "→ Removing old secret key..."
+  wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "secret:$OLD_SECRET_HASH" --force 2>/dev/null || true
+  echo "  ✓ Removed old secret"
+fi
+
 # ── Write to KV ──
 echo ""
 echo "→ Writing client config to KV..."
-wrangler kv key put --namespace-id="$CF_KV_ID" "client:$CLIENT_ID" "$CLIENT_JSON"
+wrangler kv key put --namespace-id="$CF_KV_ID" --remote "client:$CLIENT_ID" "$CLIENT_JSON"
 echo "  ✓ client:$CLIENT_ID"
 
-wrangler kv key put --namespace-id="$CF_KV_ID" "phone:$PHONE_NUMBER" "\"$CLIENT_ID\""
+wrangler kv key put --namespace-id="$CF_KV_ID" --remote "phone:$PHONE_NUMBER" "\"$CLIENT_ID\""
 echo "  ✓ phone:$PHONE_NUMBER"
 
-wrangler kv key put --namespace-id="$CF_KV_ID" "secret:$SECRET_HASH" "\"$CLIENT_ID\""
+wrangler kv key put --namespace-id="$CF_KV_ID" --remote "secret:$SECRET_HASH" "\"$CLIENT_ID\""
 echo "  ✓ secret:$SECRET_HASH"
 
-# ── Get worker URL ──
-WORKER_URL=""
-DEPLOY_OUTPUT=$(wrangler deployments list 2>/dev/null || echo "")
-WORKER_URL=$(echo "$DEPLOY_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -1 || echo "")
+# ── Get worker URL from .env (saved by deploy.sh) ──
+WORKER_URL="${CF_WORKER_URL:-}"
 if [[ -z "$WORKER_URL" ]]; then
-  WORKER_URL="https://sms-mcp-gateway.<account>.workers.dev"
+  WORKER_URL="https://sms-mcp-gateway.<your-subdomain>.workers.dev"
+  echo "  ⚠ Worker URL not found in .env. Run ./scripts/deploy.sh first to capture it."
+  echo "  Using placeholder: $WORKER_URL"
 fi
 
 # ── Print summary ──

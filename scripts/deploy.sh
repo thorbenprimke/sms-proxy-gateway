@@ -181,6 +181,16 @@ if [[ -z "$WORKER_URL" ]]; then
   WORKER_URL="https://sms-mcp-gateway.<account>.workers.dev"
 fi
 
+# Save worker URL to .env for other scripts (seed-kv.sh)
+if [[ -n "$WORKER_URL" ]] && [[ "$WORKER_URL" != *"<account>"* ]]; then
+  if grep -q '^CF_WORKER_URL=' "$ENV_FILE" 2>/dev/null; then
+    sed -i.bak "s|^CF_WORKER_URL=.*|CF_WORKER_URL=$WORKER_URL|" "$ENV_FILE"
+    rm -f "$ENV_FILE.bak"
+  else
+    echo "CF_WORKER_URL=$WORKER_URL" >> "$ENV_FILE"
+  fi
+fi
+
 # ── Step 6: Post-deploy info ──
 echo ""
 echo "=== Deploy complete ==="
