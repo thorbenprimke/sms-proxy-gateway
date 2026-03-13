@@ -248,12 +248,18 @@ CLIENT_JSON=$(node -e "
   }));
 " "$CLIENT_ID" "$CLIENT_NAME" "$SECRET" "$PHONE_NUMBER" "$MESSAGING_PROFILE_ID" "$WEBHOOK_URL" "$CREATED_AT")
 
-# ── Clean up old secret key if overwriting ──
-if [[ -n "$OLD_SECRET_HASH" ]]; then
+# ── Clean up old entries if overwriting ──
+if [[ -n "$OLD_CLIENT_ID" ]]; then
   echo ""
-  echo "→ Removing old secret key..."
-  echo "y" | wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "secret:$OLD_SECRET_HASH" 2>/dev/null || true
-  echo "  ✓ Removed old secret"
+  echo "→ Removing old client entries..."
+  if [[ -n "$OLD_SECRET_HASH" ]]; then
+    echo "y" | wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "secret:$OLD_SECRET_HASH" 2>/dev/null || true
+    echo "  ✓ Removed old secret"
+  fi
+  if [[ "$OLD_CLIENT_ID" != "$CLIENT_ID" ]]; then
+    echo "y" | wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "client:$OLD_CLIENT_ID" 2>/dev/null || true
+    echo "  ✓ Removed old client:$OLD_CLIENT_ID"
+  fi
 fi
 
 # ── Write to KV ──
