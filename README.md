@@ -38,11 +38,30 @@ Client (Claude, API, etc.)
 ## Prerequisites
 
 - [Node.js](https://nodejs.org) 20+
-- A [Cloudflare](https://cloudflare.com) account
-- A [Telnyx](https://telnyx.com) account with:
-  - An API key
-  - A phone number with a messaging profile
-  - The Ed25519 public key (for webhook verification)
+- A Cloudflare account (free tier works)
+- A Telnyx account with a phone number
+
+## Account Setup
+
+### Cloudflare
+
+1. Sign up at [cloudflare.com](https://cloudflare.com) (free plan is fine)
+2. Install Wrangler and log in:
+   ```bash
+   npm install -g wrangler
+   wrangler login
+   ```
+   This opens a browser to authorize Wrangler with your Cloudflare account. The deploy script creates all required resources (KV namespace, D1 database) automatically.
+
+### Telnyx
+
+1. Sign up at [telnyx.com](https://telnyx.com)
+2. **Buy a phone number** — go to Numbers > Buy Numbers, pick one with SMS/MMS capability
+3. **Create a messaging profile** — go to Messaging > Profiles, create a new profile and assign your number to it
+4. **Get your API key** — go to API Keys, copy the key (starts with `KEY`)
+5. **Get your public key** — go to API Keys, find the Ed25519 public key (used for webhook signature verification)
+
+You'll need the API key and public key during deploy. The phone number and messaging profile are selected interactively when you add a client.
 
 ## Setup
 
