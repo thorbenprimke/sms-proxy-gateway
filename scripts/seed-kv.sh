@@ -73,7 +73,7 @@ fi
 # ── Get already-used phone numbers from KV ──
 echo "→ Checking existing clients in KV..."
 
-EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --remote --json 2>/dev/null | node -e "
+EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --remote 2>/dev/null | node -e "
   let d='';process.stdin.on('data',c=>d+=c);
   process.stdin.on('end',()=>{
     const keys=JSON.parse(d);
@@ -252,7 +252,7 @@ CLIENT_JSON=$(node -e "
 if [[ -n "$OLD_SECRET_HASH" ]]; then
   echo ""
   echo "→ Removing old secret key..."
-  wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "secret:$OLD_SECRET_HASH" --force 2>/dev/null || true
+  echo "y" | wrangler kv key delete --namespace-id="$CF_KV_ID" --remote "secret:$OLD_SECRET_HASH" 2>/dev/null || true
   echo "  ✓ Removed old secret"
 fi
 
