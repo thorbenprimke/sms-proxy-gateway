@@ -187,19 +187,7 @@ echo "=== Deploy complete ==="
 echo ""
 echo "Worker URL: $WORKER_URL"
 echo ""
-echo "Manual steps remaining:"
-echo "  1. Seed KV with client configs: npx tsx scripts/seed-kv.ts"
-echo "  2. Update Telnyx webhook URL in the Telnyx portal to:"
-echo "     $WORKER_URL/webhook/telnyx"
-echo "  3. Test MCP connection from Claude Desktop:"
-echo '     Add to claude_desktop_config.json:'
-echo '     {'
-echo '       "mcpServers": {'
-echo '         "sms-gateway": {'
-echo "           \"url\": \"$WORKER_URL/mcp?secret=<SECRET>\""
-echo '         }'
-echo '       }'
-echo '     }'
-echo "  4. Verify health check:"
-echo "     curl $WORKER_URL/"
-echo "  5. Monitor logs: npm run tail"
+echo "Next steps:"
+echo "  1. Add a client:  ./scripts/seed-kv.sh"
+echo "  2. Verify health: curl $WORKER_URL/"
+echo "  3. Monitor logs:  npm run tail"
