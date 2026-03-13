@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sms-mcp-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-13",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "kv_namespaces": [
+    {
+      "binding": "CONFIG",
+      "id": "PLACEHOLDER_KV_ID"
+    }
+  ],
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sms-mcp-gateway-db",
+      "database_id": "PLACEHOLDER_D1_ID",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

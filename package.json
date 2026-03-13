@@ -1,0 +1,30 @@
+{
+  "name": "sms-proxy-gateway",
+  "version": "0.1.0",
+  "description": "Multi-tenant SMS/MMS gateway on Cloudflare Workers with Telnyx",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "generate-types": "wrangler types",
+    "type-check": "npm run generate-types && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate:local": "wrangler d1 migrations apply sms-mcp-gateway-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply sms-mcp-gateway-db --remote",
+    "tail": "wrangler tail"
+  },
+  "keywords": [],
+  "author": "Thorben Primke",
+  "license": "ISC",
+  "dependencies": {
+    "hono": "^4.12.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.13.0",
+    "@types/node": "^25.5.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.73.0"
+  }
+}
