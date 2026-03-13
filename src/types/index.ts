@@ -60,14 +60,8 @@ export interface ClientConfig {
 
 // API request types
 
-export interface SendSmsRequest {
-  to: string;
-  body: string;
-  media_urls?: string[];
-}
-
-export interface SendGroupRequest {
-  to: string[];
+export interface SendRequest {
+  to: string | string[];
   body: string;
   media_urls?: string[];
   subject?: string;
@@ -82,5 +76,41 @@ export interface MessageResponse {
   from: string;
   to: string | string[];
   type: "sms" | "mms" | "group_mms";
-  error?: string;
+}
+
+export interface ErrorResponse {
+  success: false;
+  error: {
+    code: string;
+    message: string;
+  };
+}
+
+// D1 message record (matches messages table schema)
+
+export interface MessageRecord {
+  id: string;
+  telnyx_message_id: string | null;
+  telnyx_group_message_id: string | null;
+  client_id: string;
+  direction: "outbound" | "inbound";
+  message_type: "sms" | "mms" | "group_mms";
+  from_number: string;
+  to_numbers: string;
+  body: string | null;
+  media_urls: string | null;
+  status: string | null;
+  telnyx_cost: string | null;
+  webhook_forwarded_at: string | null;
+  webhook_forward_status: number | null;
+  raw_payload: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Hono context variables set by auth middleware
+
+export interface AppVariables {
+  client: ClientConfig;
 }
