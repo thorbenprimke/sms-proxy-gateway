@@ -20,16 +20,26 @@ if [[ -z "${CF_KV_ID:-}" ]]; then
 fi
 
 # ── Get Telnyx API key ──
+# Wrangler secrets are write-only (can't read values back), so we check .dev.vars
 TELNYX_API_KEY=""
 if [[ -f "$DEV_VARS" ]]; then
   TELNYX_API_KEY=$(grep -E '^TELNYX_API_KEY=' "$DEV_VARS" 2>/dev/null | cut -d'=' -f2- || echo "")
 fi
 if [[ -z "$TELNYX_API_KEY" ]] || [[ "$TELNYX_API_KEY" == "your_telnyx_api_key_here" ]]; then
+  echo "Telnyx API key not found in .dev.vars"
   read -r -p "Telnyx API key (KEY...): " TELNYX_API_KEY
   if [[ -z "$TELNYX_API_KEY" ]]; then
     echo "Telnyx API key is required to look up phone numbers."
     exit 1
   fi
+  # Save to .dev.vars so we don't have to ask again
+  if [[ -f "$DEV_VARS" ]]; then
+    sed -i.bak "s/^TELNYX_API_KEY=.*/TELNYX_API_KEY=$TELNYX_API_KEY/" "$DEV_VARS"
+    rm -f "$DEV_VARS.bak"
+  else
+    echo "TELNYX_API_KEY=$TELNYX_API_KEY" > "$DEV_VARS"
+  fi
+  echo "  ✓ Saved to .dev.vars (used by wrangler dev + this script)"
 fi
 
 # ── Fetch phone numbers from Telnyx ──
