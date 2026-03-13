@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENV_FILE="$PROJECT_DIR/.env"
+DEV_VARS="$PROJECT_DIR/.dev.vars"
 
 echo "=== SMS MCP Gateway — Add Client ==="
 echo ""
@@ -18,39 +19,183 @@ if [[ -z "${CF_KV_ID:-}" ]]; then
   exit 1
 fi
 
-# ── Prompt for client details ──
+# ── Get Telnyx API key ──
+TELNYX_API_KEY=""
+if [[ -f "$DEV_VARS" ]]; then
+  TELNYX_API_KEY=$(grep -E '^TELNYX_API_KEY=' "$DEV_VARS" 2>/dev/null | cut -d'=' -f2- || echo "")
+fi
+if [[ -z "$TELNYX_API_KEY" ]] || [[ "$TELNYX_API_KEY" == "your_telnyx_api_key_here" ]]; then
+  read -r -p "Telnyx API key (KEY...): " TELNYX_API_KEY
+  if [[ -z "$TELNYX_API_KEY" ]]; then
+    echo "Telnyx API key is required to look up phone numbers."
+    exit 1
+  fi
+fi
 
+# ── Fetch phone numbers from Telnyx ──
+echo "→ Fetching phone numbers from Telnyx..."
+
+NUMBERS_JSON=$(curl -s -H "Authorization: Bearer $TELNYX_API_KEY" \
+  -H "Accept: application/json" \
+  "https://api.telnyx.com/v2/phone_numbers?page[size]=100")
+
+# Check for API error
+if echo "$NUMBERS_JSON" | node -e "
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const r=JSON.parse(d);
+    if(r.errors){console.error(r.errors[0].detail||'API error');process.exit(1)}
+  })" 2>/dev/null; then
+  : # OK
+else
+  echo "  Failed to fetch phone numbers from Telnyx. Check your API key."
+  exit 1
+fi
+
+# ── Get already-used phone numbers from KV ──
+echo "→ Checking existing clients in KV..."
+
+EXISTING_PHONES=$(wrangler kv key list --namespace-id="$CF_KV_ID" --json 2>/dev/null | node -e "
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const keys=JSON.parse(d);
+    const phones=keys.filter(k=>k.name.startsWith('phone:')).map(k=>k.name.replace('phone:',''));
+    console.log(JSON.stringify(phones));
+  });" 2>/dev/null || echo "[]")
+
+# ── Build numbered list of available phone numbers ──
+PHONE_LIST=$(echo "$NUMBERS_JSON" | node -e "
+  const existing = $EXISTING_PHONES;
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const r=JSON.parse(d);
+    const numbers=r.data
+      .filter(n=>n.status==='active')
+      .map(n=>({
+        phone: n.phone_number,
+        profile_id: n.messaging_profile_id || '',
+        profile_name: n.messaging_profile_name || '',
+        in_use: existing.includes(n.phone_number)
+      }));
+    if(numbers.length===0){
+      console.log('NONE');
+    } else {
+      console.log(JSON.stringify(numbers));
+    }
+  });" 2>/dev/null)
+
+if [[ "$PHONE_LIST" == "NONE" ]]; then
+  echo "  No active phone numbers found in your Telnyx account."
+  exit 1
+fi
+
+# ── Display available numbers ──
+AVAILABLE_COUNT=$(echo "$PHONE_LIST" | node -e "
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const nums=JSON.parse(d);
+    const avail=nums.filter(n=>!n.in_use);
+    if(avail.length===0){
+      console.log('0');
+      return;
+    }
+    let i=1;
+    for(const n of nums){
+      if(n.in_use){
+        console.error('  ✗ '+n.phone+(n.profile_name?' ('+n.profile_name+')':'')+' — already in use');
+      } else {
+        console.error('  '+i+') '+n.phone+(n.profile_name?' ('+n.profile_name+')':''));
+        i++;
+      }
+    }
+    console.log(String(avail.length));
+  });" 2>/dev/null)
+
+echo ""
+echo "Available phone numbers:"
+# Re-run to print to stdout this time
+echo "$PHONE_LIST" | node -e "
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const nums=JSON.parse(d);
+    let i=1;
+    for(const n of nums){
+      if(n.in_use){
+        console.log('  ✗  '+n.phone+(n.profile_name?' ('+n.profile_name+')':'')+' — already in use');
+      } else {
+        console.log('  '+i+') '+n.phone+(n.profile_name?' ('+n.profile_name+')':''));
+        i++;
+      }
+    }
+  });" 2>/dev/null
+
+if [[ "$AVAILABLE_COUNT" == "0" ]]; then
+  echo ""
+  echo "All phone numbers are already assigned to clients."
+  exit 1
+fi
+
+echo ""
+read -r -p "Select a number (1-$AVAILABLE_COUNT): " PHONE_CHOICE
+
+# ── Extract selected number details ──
+SELECTED=$(echo "$PHONE_LIST" | node -e "
+  let d='';process.stdin.on('data',c=>d+=c);
+  process.stdin.on('end',()=>{
+    const nums=JSON.parse(d);
+    const avail=nums.filter(n=>!n.in_use);
+    const idx=parseInt('$PHONE_CHOICE',10)-1;
+    if(idx<0||idx>=avail.length){
+      console.log('INVALID');
+    } else {
+      console.log(JSON.stringify(avail[idx]));
+    }
+  });" 2>/dev/null)
+
+if [[ "$SELECTED" == "INVALID" ]]; then
+  echo "Invalid selection."
+  exit 1
+fi
+
+PHONE_NUMBER=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).phone))")
+MESSAGING_PROFILE_ID=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).profile_id))")
+PROFILE_NAME=$(echo "$SELECTED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).profile_name))")
+
+echo ""
+echo "  Selected: $PHONE_NUMBER"
+if [[ -n "$PROFILE_NAME" ]]; then
+  echo "  Messaging profile: $PROFILE_NAME ($MESSAGING_PROFILE_ID)"
+else
+  echo "  Messaging profile: $MESSAGING_PROFILE_ID"
+fi
+
+if [[ -z "$MESSAGING_PROFILE_ID" ]]; then
+  echo ""
+  echo "  ⚠ This number has no messaging profile assigned in Telnyx."
+  echo "    Assign one at: https://portal.telnyx.com/#/app/messaging"
+  read -r -p "  Enter messaging profile ID manually: " MESSAGING_PROFILE_ID
+  if [[ -z "$MESSAGING_PROFILE_ID" ]]; then
+    echo "  Messaging profile ID is required."
+    exit 1
+  fi
+fi
+
+# ── Prompt for client details ──
+echo ""
 read -r -p "Client name (e.g. Roux / OpenClaw): " CLIENT_NAME
 if [[ -z "$CLIENT_NAME" ]]; then
   echo "Client name is required."
   exit 1
 fi
 
-# Default client_id from name: lowercase, spaces to hyphens, strip special chars
+# Auto-derive client ID from name
 DEFAULT_ID=$(echo "$CLIENT_NAME" | tr '[:upper:]' '[:lower:]' | tr ' /' '-' | sed 's/[^a-z0-9-]//g')
 read -r -p "Client ID [$DEFAULT_ID]: " CLIENT_ID
 CLIENT_ID="${CLIENT_ID:-$DEFAULT_ID}"
 
-read -r -p "Phone number (E.164 format, e.g. +15551234567): " PHONE_NUMBER
-if [[ ! "$PHONE_NUMBER" =~ ^\+[1-9][0-9]{1,14}$ ]]; then
-  echo "Invalid E.164 phone number: $PHONE_NUMBER"
-  exit 1
-fi
-
-read -r -p "Telnyx messaging profile ID: " MESSAGING_PROFILE_ID
-if [[ -z "$MESSAGING_PROFILE_ID" ]]; then
-  echo "Messaging profile ID is required."
-  exit 1
-fi
-
-read -r -p "Webhook callback URL (where inbound messages are forwarded): " WEBHOOK_URL
-if [[ -z "$WEBHOOK_URL" ]]; then
-  echo "Webhook callback URL is required."
-  exit 1
-fi
+read -r -p "Webhook callback URL (where inbound messages are forwarded, or leave empty): " WEBHOOK_URL
 
 # ── Generate secret ──
-
 SECRET=$(openssl rand -hex 32)
 
 # SHA-256 hash the secret (same algorithm as src/config/kv.ts)
@@ -59,22 +204,20 @@ SECRET_HASH=$(echo -n "$SECRET" | shasum -a 256 | cut -d' ' -f1)
 CREATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
 
 # ── Build client config JSON ──
-
 CLIENT_JSON=$(node -e "
-console.log(JSON.stringify({
-  client_id: '$CLIENT_ID',
-  name: $(node -e "console.log(JSON.stringify('$CLIENT_NAME'))"),
-  secret: '$SECRET',
-  phone_number: '$PHONE_NUMBER',
-  telnyx_messaging_profile_id: '$MESSAGING_PROFILE_ID',
-  webhook_callback_url: '$WEBHOOK_URL',
-  active: true,
-  created_at: '$CREATED_AT'
-}))
-")
+  console.log(JSON.stringify({
+    client_id: process.argv[1],
+    name: process.argv[2],
+    secret: process.argv[3],
+    phone_number: process.argv[4],
+    telnyx_messaging_profile_id: process.argv[5],
+    webhook_callback_url: process.argv[6] || '',
+    active: true,
+    created_at: process.argv[7]
+  }));
+" "$CLIENT_ID" "$CLIENT_NAME" "$SECRET" "$PHONE_NUMBER" "$MESSAGING_PROFILE_ID" "$WEBHOOK_URL" "$CREATED_AT")
 
 # ── Write to KV ──
-
 echo ""
 echo "→ Writing client config to KV..."
 wrangler kv key put --namespace-id="$CF_KV_ID" "client:$CLIENT_ID" "$CLIENT_JSON"
@@ -86,39 +229,23 @@ echo "  ✓ phone:$PHONE_NUMBER"
 wrangler kv key put --namespace-id="$CF_KV_ID" "secret:$SECRET_HASH" "\"$CLIENT_ID\""
 echo "  ✓ secret:$SECRET_HASH"
 
-# ── Extract worker URL from deploy output or .env ──
+# ── Get worker URL ──
 WORKER_URL=""
-# Try to get it from wrangler
-WORKER_URL=$(wrangler deployments list --json 2>/dev/null | node -e "
-  let d=''; process.stdin.on('data',c=>d+=c);
-  process.stdin.on('end',()=>{
-    try {
-      // Try to find URL in deployment metadata
-      process.stdout.write('');
-    } catch {}
-  });
-" 2>/dev/null || echo "")
-
-# Fallback: construct from wrangler.jsonc name + subdomain
+DEPLOY_OUTPUT=$(wrangler deployments list 2>/dev/null || echo "")
+WORKER_URL=$(echo "$DEPLOY_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -1 || echo "")
 if [[ -z "$WORKER_URL" ]]; then
-  WORKER_URL=$(wrangler whoami 2>&1 | grep -oE 'https://[^ ]+\.workers\.dev' | head -1 || echo "")
-fi
-if [[ -z "$WORKER_URL" ]]; then
-  # Best effort: use the worker name from config
-  WORKER_NAME=$(node -e "const c=require('$PROJECT_DIR/wrangler.jsonc');console.log(c.name||'')" 2>/dev/null || echo "sms-mcp-gateway")
-  WORKER_URL="https://$WORKER_NAME.<account>.workers.dev"
+  WORKER_URL="https://sms-mcp-gateway.<account>.workers.dev"
 fi
 
 # ── Print summary ──
-
 echo ""
 echo "=========================================="
 echo "  Client created successfully!"
 echo "=========================================="
 echo ""
-echo "Client ID:    $CLIENT_ID"
-echo "Client Name:  $CLIENT_NAME"
-echo "Phone Number: $PHONE_NUMBER"
+echo "  Client:  $CLIENT_NAME ($CLIENT_ID)"
+echo "  Phone:   $PHONE_NUMBER"
+echo "  Profile: ${PROFILE_NAME:-$MESSAGING_PROFILE_ID}"
 echo ""
 echo "──────────────────────────────────────────"
 echo "  GATEWAY SECRET (save this — shown once)"
@@ -132,7 +259,7 @@ echo "────────────────────────�
 echo ""
 echo "  $WORKER_URL/mcp?secret=$SECRET"
 echo ""
-echo "  Or for claude_desktop_config.json:"
+echo "  For claude_desktop_config.json:"
 echo ""
 echo '  {'
 echo '    "mcpServers": {'
@@ -143,7 +270,7 @@ echo '    }'
 echo '  }'
 echo ""
 echo "──────────────────────────────────────────"
-echo "  REST API Usage"
+echo "  REST API"
 echo "──────────────────────────────────────────"
 echo ""
 echo "  curl -X POST $WORKER_URL/api/send \\"
@@ -155,6 +282,6 @@ echo "────────────────────────�
 echo "  Telnyx Webhook URL"
 echo "──────────────────────────────────────────"
 echo ""
-echo "  Set this in Telnyx Portal → Messaging → Profile:"
+echo "  Set this in Telnyx Portal → Messaging → Profile → Webhook URL:"
 echo "  $WORKER_URL/webhook/telnyx"
 echo ""
